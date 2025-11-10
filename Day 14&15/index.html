@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Air Quality Checker</title>
+    <style>
+        body {
+            font-family: 'Verdana', sans-serif;
+            text-align: center;
+            background-color: #e6f7ff;
+            padding: 20px;
+        }
+        .aqi-container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+        h1 {
+            color: #1a5276;
+            margin-bottom: 25px;
+        }
+        select {
+            padding: 10px 15px;
+            font-size: 1em;
+            border: 2px solid #3498db;
+            border-radius: 5px;
+            margin-bottom: 30px;
+            background-color: #f8fcfd;
+            cursor: pointer;
+        }
+        #aqi-result {
+            min-height: 150px;
+            padding: 20px;
+            border-radius: 8px;
+            transition: background-color 0.5s;
+        }
+        .aqi-value {
+            font-size: 4em;
+            font-weight: bold;
+            margin: 0;
+        }
+        .status {
+            font-size: 1.5em;
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+        .pollutants-list {
+            list-style: none;
+            padding: 0;
+            display: flex;
+            justify-content: space-around;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+        .pollutants-list li {
+            background-color: #f0f8ff;
+            padding: 8px 15px;
+            margin: 5px;
+            border-radius: 5px;
+            font-size: 0.9em;
+            border: 1px solid #d0e7f7;
+        }
+        .health-advice {
+            padding: 15px;
+            border: 1px dashed #3498db;
+            border-radius: 5px;
+            background-color: #eaf6ff;
+            text-align: left;
+            font-style: italic;
+        }
+
+        /* AQI Color Coding Classes */
+        .good { background-color: #a8e053; }
+        .fair { background-color: #ffde33; }
+        .moderate { background-color: #ff9933; }
+        .poor { background-color: #e50000; color: white; }
+        .very-poor { background-color: #8f3f97; color: white; }
+        .hazardous { background-color: #7e0023; color: white; }
+    </style>
+</head>
+<body>
+
+    <div class="aqi-container">
+        <h1>Real-Time Air Quality Checker ☁️</h1>
+
+        <label for="city-select">Select City:</label>
+        <select id="city-select">
+            <option value="">-- Select a City --</option>
+            <option value="28.7041,77.1025">New Delhi, India</option>
+            <option value="34.0522,-118.2437">Los Angeles, USA</option>
+            <option value="51.5074,0.1278">London, UK</option>
+            <option value="35.6895,139.6917">Tokyo, Japan</option>
+            <option value="19.0760,72.8777">Mumbai, India</option>
+        </select>
+
+        <div id="aqi-result">
+            <p>Please select a city to view its current Air Quality Index.</p>
+        </div>
+    </div>
+
+    <script>
+        // NOTE: Replace 'YOUR_OPENWEATHERMAP_API_KEY' with your actual key
+        // You can get a free key from OpenWeatherMap for the Pollution API
+        const OWM_API_KEY = 'YOUR_OPENWEATHERMAP_API_KEY'; 
+        
+        const citySelect = document.getElementById('city-select');
+        const aqiResult = document.getElementById('aqi-result');
+
+        const AQI_RANGES = [
+            { aqi: 1, status: "Good", advice: "Air quality is considered satisfactory, and air pollution poses little or no risk.", cssClass: "good" },
+            { aqi: 2, status: "Fair", advice: "Air quality is acceptable. However, there may be a moderate health concern for a very small number of people who are unusually sensitive to air pollution.", cssClass: "fair" },
+            { aqi: 3, status: "Moderate", advice: "Members of sensitive groups may experience health effects. The general public is less likely to be affected.", cssClass: "moderate" },
+            { aqi: 4, status: "Poor", advice: "Everyone may begin to experience health effects; members of sensitive groups may experience more serious health effects.", cssClass: "poor" },
+            { aqi: 5, status: "Very Poor", advice: "Health warnings of emergency conditions. The entire population is more likely to be affected.", cssClass: "very-poor" },
+            { aqi: 6, status: "Hazardous", advice: "Health alert: everyone should avoid outdoor exertion. May cause serious health effects.", cssClass: "hazardous" }
+        ];
+
+        /**
+         * Fetches and displays the AQI for a given latitude and longitude.
+         * @param {string} lat - Latitude.
+         * @param {string} lon - Longitude.
+         */
+        async function fetchAQI(lat, lon) {
+            if (!lat || !lon) {
+                aqiResult.innerHTML = '<p>Please select a city to view its current Air Quality Index.</p>';
+                aqiResult.className = '';
+                return;
+            }
+
+            // Update UI to show loading
+            aqiResult.innerHTML = '<p>Fetching live Air Quality Index...</p>';
+            aqiResult.className = '';
+
+            try {
+                // The API endpoint for Air Pollution data from OpenWeatherMap
+                const url = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${OWM_API_KEY}`;
+                const response = await fetch(url);
+                
+                if (!response.ok) {
+                    throw new Error(`API Error: Status ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // Check if data is valid and contains list
+                if (data.list && data.list.length > 0) {
+                    displayAQI(data.list[0]);
+                } else {
+                    throw new Error("No air quality data available for this location.");
+                }
+
+            } catch (error) {
+                console.error("AQI Fetch Error:", error);
+                aqiResult.className = 'moderate'; // Use a default color for error feedback
+                aqiResult.innerHTML = `
+                    <p style="color:red;">⚠️ Failed to get AQI data.</p>
+                    <p style="font-size:0.9em;">Reason: ${error.message}. Make sure your <strong>API Key</strong> is valid and not the placeholder.</p>
+                `;
+            }
+        }
+
+        /**
+         * Renders the AQI data to the HTML.
+         * @param {object} currentData - The current AQI data object.
+         */
+        function displayAQI(currentData) {
+            const components = currentData.components;
+            const aqiValue = currentData.main.aqi; // AQI value (1=Good, 6=Hazardous)
+            const aqiInfo = AQI_RANGES[aqiValue - 1] || AQI_RANGES[5]; // Get info based on AQI (index 0-5)
+
+            // Create list of major pollutants
+            const pollutants = [
+                { name: 'CO', level: components.co.toFixed(2) + ' μg/m³' },
+                { name: 'SO2', level: components.so2.toFixed(2) + ' μg/m³' },
+                { name: 'NO2', level: components.no2.toFixed(2) + ' μg/m³' },
+                { name: 'PM2.5', level: components.pm2_5.toFixed(2) + ' μg/m³' },
+                { name: 'O3', level: components.o3.toFixed(2) + ' μg/m³' },
+            ];
+
+            const pollutantsHTML = pollutants.map(p => 
+                `<li><strong>${p.name}:</strong> ${p.level}</li>`
+            ).join('');
+
+            // Apply CSS class based on AQI value
+            aqiResult.className = aqiInfo.cssClass; 
+
+            aqiResult.innerHTML = `
+                <p class="aqi-value">${aqiValue}</p>
+                <p class="status">${aqiInfo.status} Air Quality</p>
+                
+                <ul class="pollutants-list">${pollutantsHTML}</ul>
+
+                <div class="health-advice">
+                    <strong>Health Advice:</strong> ${aqiInfo.advice}
+                </div>
+            `;
+        }
+
+        // --- Event Listener ---
+        citySelect.addEventListener('change', (event) => {
+            const coords = event.target.value.split(',');
+            const lat = coords[0];
+            const lon = coords[1];
+            fetchAQI(lat, lon);
+        });
+        
+    </script>
+
+</body>
+</html>
